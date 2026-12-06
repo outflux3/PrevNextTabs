@@ -16,7 +16,7 @@ The latest version avoids potential delays and overhead to the page editor load 
 
 As such this module should not cause any additional overhead to the page editor, aside from loading the CSS and JS. The links themselves become usable after the ajax request is complete, and this duration can take anywhere from .5 seconds up to 2 or more seconds depending on how many sibling pages exist. The module has been tested on sites with up to 9,000 sibling pages.
 
-Hovering over a link shows the title of the previous or next page (a UIkit tooltip, left-aligned under the link).
+Hovering over a link shows the title of the previous or next page (a UIkit tooltip under the link, right-aligned so it opens towards the content and stays inside the container).
 
 Siblings are ordered by the parent's sort setting (including a sort set on the parent's template). At the first or last sibling the links wrap around to the other end. Unpublished and hidden siblings are included; siblings the user may not view are skipped. The links only work for pages the user may edit.
 
@@ -36,6 +36,7 @@ For earlier versions, to avoid accidentally losing changes made to a page that m
 
 ### Changelog
 
+- .021: Tooltips right-aligned (`pos: bottom-right`), so they open to the left instead of past the container edge.
 - .020: UIkit tooltips (`pos: bottom-left`, title escaped) instead of jQuery UI tooltips; removed the global `.ui-tooltip-content` padding rule, which also enlarged every other jQuery UI tooltip in the admin.
 - .019: AdminThemeUikit only, links right of the breadcrumbs only: the tabs placement and Reno/default theme support are removed, along with the placement settings (cleared from the module config on upgrade). ProcessWire namespace, so the file is no longer compiled. Config moved to the instance `getModuleConfigInputfields()`.
 - .018: Dark mode: colours use the AdminThemeUikit `--pw-*` variables (old colours kept as fallbacks), and the breadcrumb links get the theme's pagination colours. Security: the ajax request now only answers in the page editor, takes an integer page id, needs edit access to the page, and no longer uses `include=all` (which bypassed access control). Siblings follow the parent template's sort setting; first/last no longer load all children. Fixes for PHP 8 warnings on missing pages, the config radios (field names were passed through translation), the admin theme check for users without an `admin_theme`, asset cache-busting (module version, not `time()`), and a few dead JS selectors.

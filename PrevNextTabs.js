@@ -18,7 +18,7 @@ $(document).ready(function() {
 		if(!pageId) return;
 		$link.prop('href', adminUrl + 'page/edit/?id=' + pageId).attr('aria-label', title);
 		if(typeof UIkit !== 'undefined' && UIkit.tooltip) {
-			UIkit.tooltip($link[0], { title: $('<div>').text(title).html(), pos: 'bottom-left' });
+			UIkit.tooltip($link[0], { title: $('<div>').text(title).html(), pos: 'bottom-right' });
 		} else {
 			$link.prop('title', title);
 		}

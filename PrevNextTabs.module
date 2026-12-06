@@ -24,7 +24,7 @@ class PrevNextTabs extends WireData implements Module, ConfigurableModule {
 		return array(
 			'title'    => 'Prev/Next Tabs',
 			'summary'  => 'Adds prev/next links to the page editor (AdminThemeUikit).',
-			'version'  => '020',
+			'version'  => '021',
 			'author'   => 'Macrura',
 			'autoload' => true,
 			'requires' => 'ProcessWire>=3.0.0, AdminThemeUikit',
