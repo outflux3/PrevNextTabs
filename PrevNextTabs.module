@@ -24,7 +24,7 @@ class PrevNextTabs extends WireData implements Module, ConfigurableModule {
 		return array(
 			'title'    => 'Prev/Next Tabs',
 			'summary'  => 'Adds prev/next links to the page editor (AdminThemeUikit).',
-			'version'  => '021',
+			'version'  => '022',
 			'author'   => 'Macrura',
 			'autoload' => true,
 			'requires' => 'ProcessWire>=3.0.0, AdminThemeUikit',
@@ -135,7 +135,8 @@ class PrevNextTabs extends WireData implements Module, ConfigurableModule {
 	 * Add the prev/next links right of the breadcrumbs
 	 *
 	 * Sets up a grid with the breadcrumbs in the left 3/4 and the links in the right 1/4.
-	 * The spinners are replaced by arrows once the ajax request returns.
+	 * The links are dimmed and inactive (pnt-loading) until the ajax request returns,
+	 * so they keep their width while loading.
 	 *
 	 * @param HookEvent $event AdminThemeUikit::renderBreadcrumbs
 	 *
@@ -148,9 +149,9 @@ class PrevNextTabs extends WireData implements Module, ConfigurableModule {
 		$next = $sanitizer->entities($this->_('Next'));
 
 		$links =
-			"<div class='uk-width-1-4 prev-next-links'><ul class='uk-pagination uk-float-right'>" .
-				"<li class='uk-pagination-previous'><a href='#' aria-label='$loading' accesskey='<'><i class='fa fa-spinner fa-spin'></i> <span>$prev</span></a></li>" .
-				"<li class='uk-pagination-next'><a href='#' aria-label='$loading' accesskey='>'><span>$next</span> <i class='fa fa-spinner fa-spin'></i></a></li>" .
+			"<div class='uk-width-1-4 prev-next-links pnt-loading'><ul class='uk-pagination uk-float-right'>" .
+				"<li class='uk-pagination-previous'><a href='#' aria-label='$loading' aria-disabled='true' accesskey='<'><i class='fa fa-angle-left'></i> <span>$prev</span></a></li>" .
+				"<li class='uk-pagination-next'><a href='#' aria-label='$loading' aria-disabled='true' accesskey='>'><span>$next</span> <i class='fa fa-angle-right'></i></a></li>" .
 			"</ul></div>";
 
 		$out = (string) $event->return;

@@ -36,6 +36,7 @@ For earlier versions, to avoid accidentally losing changes made to a page that m
 
 ### Changelog
 
+- .022: No spinners: the arrows are there from the start and the links are dimmed and inactive until the ajax request returns, so the buttons no longer change width while loading.
 - .021: Tooltips right-aligned (`pos: bottom-right`), so they open to the left instead of past the container edge.
 - .020: UIkit tooltips (`pos: bottom-left`, title escaped) instead of jQuery UI tooltips; removed the global `.ui-tooltip-content` padding rule, which also enlarged every other jQuery UI tooltip in the admin.
 - .019: AdminThemeUikit only, links right of the breadcrumbs only: the tabs placement and Reno/default theme support are removed, along with the placement settings (cleared from the module config on upgrade). ProcessWire namespace, so the file is no longer compiled. Config moved to the instance `getModuleConfigInputfields()`.

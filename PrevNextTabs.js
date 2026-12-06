@@ -26,9 +26,9 @@ $(document).ready(function() {
 
 	$.get('?prevNextTabs=' + id, function(response) {
 
-		// spinners become arrows
-		$prev.find('i').removeClass('fa-spinner fa-spin').addClass('fa-angle-left');
-		$next.find('i').removeClass('fa-spinner fa-spin').addClass('fa-angle-right');
+		// links become active
+		$('.prev-next-links').removeClass('pnt-loading');
+		$prev.add($next).removeAttr('aria-disabled');
 
 		// at either end, wrap around to the last/first sibling
 		if(response.prev) {

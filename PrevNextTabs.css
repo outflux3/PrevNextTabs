@@ -24,6 +24,13 @@
 	color: var(--pw-text-color, #354b60);
 }
 
+/* until the ajax request returns: dimmed, not clickable */
+.prev-next-links.pnt-loading .uk-pagination > li > a {
+	opacity: 0.5;
+	pointer-events: none;
+	cursor: default;
+}
+
 @media only screen and (max-width: 767px) {
 	.prev-next-links .uk-pagination-previous span,
 	.prev-next-links .uk-pagination-next span {
