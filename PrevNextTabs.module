@@ -1,27 +1,18 @@
-<?php
+<?php namespace ProcessWire;
 
 /**
  * ProcessWire PrevNextTabs
  *
- * Add Previous and Next Page Links
+ * Adds Previous and Next page links to the page editor, right of the breadcrumbs.
+ * AdminThemeUikit only.
  *
  * Portions of this module based on Page References Tab written by Niklas Lakanen
+ *
+ * @property array $enabledTemplates Names of the templates the links are shown for
  *
  */
 
 class PrevNextTabs extends WireData implements Module, ConfigurableModule {
-
-	/**
-	 * @var Page|null Page being edited
-	 *
-	 */
-	private $editedPage = null;
-
-	/**
-	 * @var string Admin theme class name used by the current user
-	 *
-	 */
-	protected $adminTheme = '';
 
 	/**
 	 * Return information about this module (required)
@@ -29,37 +20,28 @@ class PrevNextTabs extends WireData implements Module, ConfigurableModule {
 	 * @return array
 	 *
 	 */
-	static public function getModuleInfo() {
+	public static function getModuleInfo() {
 		return array(
 			'title'    => 'Prev/Next Tabs',
-			'summary'  => 'Adds prev/next links (tabs) to page editor.',
-			'version'  => '018',
+			'summary'  => 'Adds prev/next links to the page editor (AdminThemeUikit).',
+			'version'  => '019',
 			'author'   => 'Macrura',
 			'autoload' => true,
+			'requires' => 'ProcessWire>=3.0.0, AdminThemeUikit',
 		);
 	}
 
-
-	protected static $configDefaults = array(
-		'enabledTemplates' 	=> [],
-		'uikit_location'  	=> 'top',
-		'reno_location'		=> 'top',
-	);
-
 	/**
-	 * __construct() is the right place to init config vars before they'll get populated
+	 * Construct: set config defaults
 	 *
 	 */
 	public function __construct() {
-		foreach(self::$configDefaults as $key => $value) {
-			$this->set($key, $value);
-		}
+		parent::__construct();
+		$this->set('enabledTemplates', array());
 	}
 
-
 	/**
-	 * ready() is called when both PW's API is ready and $page object is initialized (for autoload modules!)
-	 * Add the hook here to be able to skip it based on the template of the edited page.
+	 * Hook the breadcrumbs when editing a page of an enabled template
 	 *
 	 */
 	public function ready() {
@@ -67,9 +49,8 @@ class PrevNextTabs extends WireData implements Module, ConfigurableModule {
 		// we're interested in page editor only
 		if((string) $this->wire()->page->process !== 'ProcessPageEdit') return;
 
-		// if there's only the default admin theme, $user->admin_theme is not available
-		$this->adminTheme = (string) $this->wire()->user->admin_theme;
-		if($this->adminTheme === '') $this->adminTheme = (string) $this->wire()->config->defaultAdminTheme;
+		// AdminThemeUikit (or a theme extending it) only
+		if(!$this->wire()->adminTheme instanceof AdminThemeUikit) return;
 
 		// answer the ajax request from PrevNextTabs.js (exits)
 		$this->ajaxSendData();
@@ -78,34 +59,17 @@ class PrevNextTabs extends WireData implements Module, ConfigurableModule {
 		$id = (int) $this->wire()->input->get('id');
 		if(!$id) return;
 
-		// GET parameter id tells the page that's being edited
-		$this->editedPage = $this->wire()->pages->get($id);
-		if(!$this->editedPage->id || !$this->editedPage->template) return;
+		$editedPage = $this->wire()->pages->get($id);
+		if(!$editedPage->id || !$editedPage->template) return;
 
 		// don't even consider system templates
-		if($this->editedPage->template->flags & Template::flagSystem) return;
+		if($editedPage->template->flags & Template::flagSystem) return;
 
 		// hook only if the template of the edited page has been chosen
-		if(!in_array($this->editedPage->template->name, (array) $this->enabledTemplates)) return;
+		if(!in_array($editedPage->template->name, (array) $this->enabledTemplates)) return;
 
-		$hookTabs = true;
-
-		if($this->adminTheme === 'AdminThemeUikit' && $this->uikit_location === 'top') {
-			$hookTabs = false;
-			$this->addAssets();
-			$this->addHookAfter('AdminThemeUikit::renderBreadcrumbs', $this, 'hookAddPrevNextBC');
-		}
-
-		if($this->adminTheme === 'AdminThemeReno' && $this->reno_location === 'top') {
-			$hookTabs = false;
-			$this->addAssets();
-			$this->addHookAfter('Page::render', $this, 'hookAddPrevNextBC', array('priority' => 1000));
-		}
-
-		if($hookTabs) {
-			$this->addHookAfter('ProcessPageEdit::getTabs', $this, 'hookAddPrevNext');
-		}
-
+		$this->addAssets();
+		$this->addHookAfter('AdminThemeUikit::renderBreadcrumbs', $this, 'hookAddPrevNextBC');
 	}
 
 	/**
@@ -159,142 +123,87 @@ class PrevNextTabs extends WireData implements Module, ConfigurableModule {
 	 * Add the module's CSS and JS to the admin
 	 *
 	 */
-	public function addAssets() {
+	protected function addAssets() {
 		$config = $this->wire()->config;
-		$url = $config->urls->siteModules . __CLASS__ . '/' . __CLASS__;
+		$url = $config->urls($this) . $this->className();
 		$info = self::getModuleInfo();
 		$config->styles->add("$url.css?v=$info[version]");
 		$config->scripts->add("$url.js?v=$info[version]");
 	}
 
-
 	/**
-	 * Standard Addition of Prev/Next Links to the WireTabs
-	 * @param  HookEvent $event [The array of tabs for the page]
+	 * Add the prev/next links right of the breadcrumbs
+	 *
+	 * Sets up a grid with the breadcrumbs in the left 3/4 and the links in the right 1/4.
+	 * The spinners are replaced by arrows once the ajax request returns.
+	 *
+	 * @param HookEvent $event AdminThemeUikit::renderBreadcrumbs
 	 *
 	 */
-	public function hookAddPrevNext(HookEvent $event) {
-
-		// add styles & init tooltip only if the links are to show
-		$this->addAssets();
-
-		$sanitizer = $this->wire()->sanitizer;
-		$loading = $sanitizer->entities($this->_('Loading…'));
-		$pnTabs = array();
-
-		$label = $sanitizer->entities($this->_('Next'));
-		$pnTabs[$this->className() . 'Next'] = "<a id='_ProcessPageEditNext' target='_top' href='#' title='$loading' data-action='this'>$label <i class='fa fa-spinner fa-spin'></i></a>";
-
-		$label = $sanitizer->entities($this->_('Prev'));
-		$pnTabs[$this->className() . 'Prev'] = "<a id='_ProcessPageEditPrev' class='space-right' target='_top' href='#' title='$loading' data-action='this'><i class='fa fa-spinner fa-spin'></i> $label</a>";
-
-		if($this->adminTheme === 'AdminThemeUikit') {
-			$pnTabs = array_reverse($pnTabs);
-		}
-
-		$event->return = array_merge((array) $event->return, $pnTabs);
-
-	}
-
-	/**
-	 * Add Prev/Next Links (Pagination) for UiKit & Reno
-	 * Uikit: sets up a 4/4 grid and places the breadcrumbs in the
-	 * left 3/4 and the pagination links in the right 1/4
-	 * @param  HookEvent $event [UiKit Breadcrumbs]
-	 * Note - the spinners get replaced by arrows
-	 * fa-angle-left
-	 * fa-angle-right
-	 */
 	public function hookAddPrevNextBC(HookEvent $event) {
-
-		$isReno = $this->adminTheme === 'AdminThemeReno';
-		$liClassPrev = $isReno ? 'pagination-previous' : 'uk-pagination-previous';
-		$liClassNext = $isReno ? 'pagination-next' : 'uk-pagination-next';
 
 		$sanitizer = $this->wire()->sanitizer;
 		$loading = $sanitizer->entities($this->_('Loading…'));
 		$prev = $sanitizer->entities($this->_('Prev'));
 		$next = $sanitizer->entities($this->_('Next'));
 
-		$pnLinks = array(
-			"<li class='$liClassPrev'><a href='#' title='$loading' accesskey='<'><i class='fa fa-spinner fa-spin'></i> <span>$prev</span></a></li>",
-			"<li class='$liClassNext'><a href='#' title='$loading' accesskey='>'><span>$next</span> <i class='fa fa-spinner fa-spin'></i></a></li>",
-		);
+		$links =
+			"<div class='uk-width-1-4 prev-next-links'><ul class='uk-pagination uk-float-right'>" .
+				"<li class='uk-pagination-previous'><a href='#' title='$loading' accesskey='<'><i class='fa fa-spinner fa-spin'></i> <span>$prev</span></a></li>" .
+				"<li class='uk-pagination-next'><a href='#' title='$loading' accesskey='>'><span>$next</span> <i class='fa fa-spinner fa-spin'></i></a></li>" .
+			"</ul></div>";
 
 		$out = (string) $event->return;
 
-		if($isReno) {
-			$links = '<div class="prev-next-links"><ul class="pagination">' . implode($pnLinks) . '</ul></div>';
-			$event->return = str_replace('<div id="breadcrumbs">', $links . '<div id="breadcrumbs">', $out);
+		// close the 3/4 column after the breadcrumbs list (its last </ul>)
+		$pos = strrpos($out, '</ul>');
+		if($pos === false) {
+			$out = "<div class='uk-width-3-4'>$out</div>$links";
 		} else {
-			$links = '<div class="uk-width-1-4 prev-next-links"><ul class="uk-pagination uk-float-right">' . implode($pnLinks) . '</ul></div>';
-			// close the 3/4 column after the breadcrumbs list (its last </ul>)
-			$pos = strrpos($out, '</ul>');
-			if($pos === false) {
-				$out = '<div class="uk-width-3-4">' . $out . '</div>' . $links;
-			} else {
-				$pos += strlen('</ul>');
-				$out = '<div class="uk-width-3-4">' . substr($out, 0, $pos) . '</div>' . $links . substr($out, $pos);
-			}
-			$event->return = '<div class="uk-grid uk-margin-bottom">' . $out . '</div>';
+			$pos += strlen('</ul>');
+			$out = "<div class='uk-width-3-4'>" . substr($out, 0, $pos) . "</div>$links" . substr($out, $pos);
 		}
 
+		$event->return = "<div class='uk-grid uk-margin-bottom'>$out</div>";
 	}
 
 	/**
-	 * Return an InputfieldsWrapper of Inputfields used to configure the class
+	 * Remove config keys of the dropped placement options
 	 *
-	 * @param array $data Array of config values indexed by field name
-	 * @return InputfieldWrapper
+	 * @param int|string $fromVersion
+	 * @param int|string $toVersion
 	 *
 	 */
-	public static function getModuleConfigInputfields(array $data) {
+	public function ___upgrade($fromVersion, $toVersion) {
+		$modules = $this->wire()->modules;
+		$data = $modules->getConfig($this);
+		if(!is_array($data)) return;
+		if(!array_key_exists('uikit_location', $data) && !array_key_exists('reno_location', $data)) return;
+		unset($data['uikit_location'], $data['reno_location']);
+		$modules->saveConfig($this, $data);
+	}
 
-		$data = array_merge(self::$configDefaults, $data);
-		$modules = wire('modules');
-
-		$wrapper = new InputfieldWrapper();
+	/**
+	 * Module config
+	 *
+	 * @param InputfieldWrapper $inputfields
+	 *
+	 */
+	public function getModuleConfigInputfields(InputfieldWrapper $inputfields) {
 
 		/** @var InputfieldAsmSelect $f */
-		$f = $modules->get('InputfieldAsmSelect');
+		$f = $this->wire()->modules->get('InputfieldAsmSelect');
 		$f->attr('name+id', 'enabledTemplates');
-		$f->label = __('Enabled templates', __FILE__);
-		$f->description = __('"Prev/Next" tabs/links will be shown only for the templates selected.', __FILE__);
-		$f->attr('title', __('Enable template', __FILE__));
+		$f->label = $this->_('Enabled templates');
+		$f->description = $this->_('"Prev/Next" links will be shown only for the templates selected.');
 		$f->setAsmSelectOption('sortable', false);
 
-		// populate with all available templates
-		foreach(wire('templates') as $t) {
-			// filter out system templates
+		// populate with all non-system templates
+		foreach($this->wire()->templates as $t) {
 			if(!($t->flags & Template::flagSystem)) $f->addOption($t->name);
 		}
-		$f->attr('value', (array) $data['enabledTemplates']);
-		$wrapper->add($f);
-
-		//--- UiKit Placement Preference ---//
-		/** @var InputfieldRadios $f */
-		$f = $modules->get('InputfieldRadios');
-		$f->attr('name', 'uikit_location');
-		$f->label = __('UiKit Placement', __FILE__);
-		$f->description = __('For users who are on the UiKit admin theme, you can have the pagination links at the top.', __FILE__);
-		$f->addOption('top', __('Top – Right of Breadcrumbs', __FILE__));
-		$f->addOption('tabs', __('In Page Tabs, Right Side (old skool)', __FILE__));
-		$f->attr('value', $data['uikit_location']);
-		$wrapper->add($f);
-
-		//--- Reno Placement Preference ---//
-		/** @var InputfieldRadios $f */
-		$f = $modules->get('InputfieldRadios');
-		$f->attr('name', 'reno_location');
-		$f->label = __('Reno Placement', __FILE__);
-		$f->description = __('For users who are on the Reno admin theme, you can have the pagination at the top.', __FILE__);
-		$f->addOption('top', __('Top – Right of Breadcrumbs', __FILE__));
-		$f->addOption('tabs', __('In Page Tabs, Right Side (old skool)', __FILE__));
-		$f->attr('value', $data['reno_location']);
-		$wrapper->add($f);
-
-		return $wrapper;
-
+		$f->attr('value', (array) $this->enabledTemplates);
+		$inputfields->add($f);
 	}
 
 }

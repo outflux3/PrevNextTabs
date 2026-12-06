@@ -1,100 +1,40 @@
 /**
- * PrevNextTabs
+ * PrevNextTabs (AdminThemeUikit)
  *
- * Colours use the AdminThemeUikit (Konkat) --pw-* custom properties, so they follow
- * the admin's main colour and light/dark mode. The fallbacks are the colours used
- * before 018, for admin themes that don't define the properties.
+ * Colours use the theme's --pw-* custom properties, so they follow the admin's
+ * main colour and light/dark mode. The fallbacks are for Uikit versions before
+ * the Konkat theme (3.0.255), which don't define the properties.
  */
 
-#content .WireTabs #_ProcessPageEditPrev,
-#content .WireTabs #_ProcessPageEditNext {
-	float: right;
-	color: var(--pw-main-color, #146ac5);
-	font-weight: 700;
-}
-
-#content .WireTabs #_ProcessPageEditPrev:hover,
-#content .WireTabs #_ProcessPageEditNext:hover {
-	color: var(--pw-text-color, #fff);
-}
-
-
-/**
- * RENO TWEAKS
- * ===============================
- */
-
-.AdminThemeReno #content .WireTabs #_ProcessPageEditPrev:hover,
-.AdminThemeReno #content .WireTabs #_ProcessPageEditNext:hover {
-	color: #E95372;
-}
-
-.AdminThemeReno .prev-next-links {
-	float: right;
-	padding: 0.75em 1.5em 0.75em 1.5em;
-}
-
-.AdminThemeReno .prev-next-links ul li {
-	display: inline-block;
-	padding-left: 15px;
-	font-size: 1em;
-}
-
-
-/**
- * UIKIT TWEAKS
- * ===============================
- */
-
-.AdminThemeUikit ul#PageEditTabs li.nextLink,
-.AdminThemeUikit ul#PageEditTabs li.prevLink {
-	position: absolute;
-	right: 0;
-}
-
-.AdminThemeUikit ul#PageEditTabs li.spaceRight {
-	right: 80px;
-}
-
-.AdminThemeUikit #content .WireTabs #_ProcessPageEditPrev:hover,
-.AdminThemeUikit #content .WireTabs #_ProcessPageEditNext:hover {
-	color: var(--pw-text-color, #E91C60) !important;
-}
-
-.AdminThemeUikit .prev-next-links {
+.prev-next-links {
 	font-size: 0.875rem;
 }
 
 /* The links sit in the header, outside #pw-content-body where the theme styles
    .uk-pagination, so give them the same theme colours here. */
-.AdminThemeUikit .prev-next-links .uk-pagination > li > a {
+.prev-next-links .uk-pagination > li > a {
 	background: var(--pw-blocks-background, #f0f3f7);
 	border-color: var(--pw-border-color, #d9e1ea);
 	color: var(--pw-muted-color, #354b60);
 }
 
-.AdminThemeUikit .prev-next-links .uk-pagination > li > a:hover,
-.AdminThemeUikit .prev-next-links .uk-pagination > li > a:focus {
+.prev-next-links .uk-pagination > li > a:hover,
+.prev-next-links .uk-pagination > li > a:focus {
 	background: var(--pw-inputs-background, #f0f3f7);
 	color: var(--pw-text-color, #354b60);
 }
 
 @media only screen and (max-width: 767px) {
-
 	.prev-next-links .uk-pagination-previous span,
 	.prev-next-links .uk-pagination-next span {
 		display: none;
 	}
-
 }
 
 .ui-tooltip-content {
 	padding: 5px 10px;
 }
 
-
-body.modal .prev-next-links,
-body.modal #_ProcessPageEditPrev,
-body.modal #_ProcessPageEditNext {
+body.modal .prev-next-links {
 	display: none;
 }
