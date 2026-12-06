@@ -24,7 +24,7 @@ class PrevNextTabs extends WireData implements Module, ConfigurableModule {
 		return array(
 			'title'    => 'Prev/Next Tabs',
 			'summary'  => 'Adds prev/next links to the page editor (AdminThemeUikit).',
-			'version'  => '019',
+			'version'  => '020',
 			'author'   => 'Macrura',
 			'autoload' => true,
 			'requires' => 'ProcessWire>=3.0.0, AdminThemeUikit',
@@ -149,8 +149,8 @@ class PrevNextTabs extends WireData implements Module, ConfigurableModule {
 
 		$links =
 			"<div class='uk-width-1-4 prev-next-links'><ul class='uk-pagination uk-float-right'>" .
-				"<li class='uk-pagination-previous'><a href='#' title='$loading' accesskey='<'><i class='fa fa-spinner fa-spin'></i> <span>$prev</span></a></li>" .
-				"<li class='uk-pagination-next'><a href='#' title='$loading' accesskey='>'><span>$next</span> <i class='fa fa-spinner fa-spin'></i></a></li>" .
+				"<li class='uk-pagination-previous'><a href='#' aria-label='$loading' accesskey='<'><i class='fa fa-spinner fa-spin'></i> <span>$prev</span></a></li>" .
+				"<li class='uk-pagination-next'><a href='#' aria-label='$loading' accesskey='>'><span>$next</span> <i class='fa fa-spinner fa-spin'></i></a></li>" .
 			"</ul></div>";
 
 		$out = (string) $event->return;

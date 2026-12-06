@@ -13,9 +13,15 @@ $(document).ready(function() {
 
 	var adminUrl = ProcessWire.config.urls.admin;
 
+	// UIkit tooltip renders its title as HTML, so escape the page title
 	function setLink($link, pageId, title) {
 		if(!pageId) return;
-		$link.prop('href', adminUrl + 'page/edit/?id=' + pageId).prop('title', title);
+		$link.prop('href', adminUrl + 'page/edit/?id=' + pageId).attr('aria-label', title);
+		if(typeof UIkit !== 'undefined' && UIkit.tooltip) {
+			UIkit.tooltip($link[0], { title: $('<div>').text(title).html(), pos: 'bottom-left' });
+		} else {
+			$link.prop('title', title);
+		}
 	}
 
 	$.get('?prevNextTabs=' + id, function(response) {
@@ -36,9 +42,6 @@ $(document).ready(function() {
 		} else {
 			setLink($next, response.first, response.firstTitle);
 		}
-
-		// jQuery UI tooltip escapes the title text
-		if($.fn.tooltip) $prev.add($next).tooltip();
 
 	}, 'json');
 
