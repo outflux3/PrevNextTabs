@@ -12,10 +12,16 @@
 class PrevNextTabs extends WireData implements Module, ConfigurableModule {
 
 	/**
-	 * @var Page Page being edited
+	 * @var Page|null Page being edited
 	 *
 	 */
-	private $editedPage;
+	private $editedPage = null;
+
+	/**
+	 * @var string Admin theme class name used by the current user
+	 *
+	 */
+	protected $adminTheme = '';
 
 	/**
 	 * Return information about this module (required)
@@ -27,9 +33,9 @@ class PrevNextTabs extends WireData implements Module, ConfigurableModule {
 		return array(
 			'title'    => 'Prev/Next Tabs',
 			'summary'  => 'Adds prev/next links (tabs) to page editor.',
-			'version'  => '017',
+			'version'  => '018',
 			'author'   => 'Macrura',
-			'autoload' => true
+			'autoload' => true,
 		);
 	}
 
@@ -41,20 +47,12 @@ class PrevNextTabs extends WireData implements Module, ConfigurableModule {
 	);
 
 	/**
-	 * Data as used by the get/set functions
-	 *
-	 */
-	protected $data = array();
-
-	/**
 	 * __construct() is the right place to init config vars before they'll get populated
 	 *
 	 */
 	public function __construct() {
-
-		$configDefaults = self::$configDefaults;
-		foreach($configDefaults as $key => $value) {
-			$this->set($key, $value); 
+		foreach(self::$configDefaults as $key => $value) {
+			$this->set($key, $value);
 		}
 	}
 
@@ -66,164 +64,179 @@ class PrevNextTabs extends WireData implements Module, ConfigurableModule {
 	 */
 	public function ready() {
 
+		// we're interested in page editor only
+		if((string) $this->wire()->page->process !== 'ProcessPageEdit') return;
+
+		// if there's only the default admin theme, $user->admin_theme is not available
+		$this->adminTheme = (string) $this->wire()->user->admin_theme;
+		if($this->adminTheme === '') $this->adminTheme = (string) $this->wire()->config->defaultAdminTheme;
+
+		// answer the ajax request from PrevNextTabs.js (exits)
 		$this->ajaxSendData();
 
-		// we're interested in page editor only
-		if(wire('page')->process != 'ProcessPageEdit') return;
-
 		// skip changing templates (only target the actual edit form)
-		$id = (int)$this->input->get('id');
+		$id = (int) $this->wire()->input->get('id');
 		if(!$id) return;
 
-		// wire('page') would be the page with ProcessPageEdit
 		// GET parameter id tells the page that's being edited
-		$this->editedPage = wire('pages')->get($id);
+		$this->editedPage = $this->wire()->pages->get($id);
+		if(!$this->editedPage->id || !$this->editedPage->template) return;
 
 		// don't even consider system templates
 		if($this->editedPage->template->flags & Template::flagSystem) return;
 
-        // if there's only the default admin theme, $user->admin_theme is not available
-        $this->adminTheme = $this->user->admin_theme ? $this->user->admin_theme : $this->config->defaultAdminTheme;
-
 		// hook only if the template of the edited page has been chosen
-		if(in_array($this->editedPage->template->name, $this->enabledTemplates)) {
+		if(!in_array($this->editedPage->template->name, (array) $this->enabledTemplates)) return;
 
-			$hookTabs = true;
+		$hookTabs = true;
 
-			if($this->adminTheme == 'AdminThemeUikit' && $this->uikit_location == 'top') {
-				$hookTabs = false;
-				$this->addAssets();
-				$this->addHookAfter('AdminThemeUikit::renderBreadcrumbs', $this, 'hookAddPrevNextBC');
-			}
+		if($this->adminTheme === 'AdminThemeUikit' && $this->uikit_location === 'top') {
+			$hookTabs = false;
+			$this->addAssets();
+			$this->addHookAfter('AdminThemeUikit::renderBreadcrumbs', $this, 'hookAddPrevNextBC');
+		}
 
-			if($this->adminTheme == 'AdminThemeReno' && $this->reno_location == 'top') {
-				$hookTabs = false;
-				$this->addAssets();
-				$this->addHookAfter('Page::render', $this, 'hookAddPrevNextBC', array('priority'=>1000));
-			}
+		if($this->adminTheme === 'AdminThemeReno' && $this->reno_location === 'top') {
+			$hookTabs = false;
+			$this->addAssets();
+			$this->addHookAfter('Page::render', $this, 'hookAddPrevNextBC', array('priority' => 1000));
+		}
 
-			if($hookTabs) {
-				$this->addHookAfter('ProcessPageEdit::getTabs', $this, 'hookAddPrevNext');
-			}
-
+		if($hookTabs) {
+			$this->addHookAfter('ProcessPageEdit::getTabs', $this, 'hookAddPrevNext');
 		}
 
 	}
 
 	/**
-	 * This method handles the ready() state 
-	 * for ajax calls to get the urls for prev/next etc.
+	 * Answer the ajax request for the prev/next/first/last siblings of a page
+	 *
+	 * Only runs in the page editor, and only for a page the current user may edit.
+	 * Siblings are found with access control on, so pages the user may not view are skipped.
+	 *
 	 */
-	public function ajaxSendData() {
+	protected function ajaxSendData() {
 
-		if($this->config->ajax && $this->input->get->prevNextTabs != '') {
+		if(!$this->wire()->config->ajax) return;
+		$id = (int) $this->wire()->input->get('prevNextTabs');
+		if(!$id) return;
 
-			$id = $this->input->get->prevNextTabs;
-			$this->editedPage = wire('pages')->get($id);
+		$a = array(
+			'next' => 0, 'nextTitle' => '',
+			'prev' => 0, 'prevTitle' => '',
+			'first' => 0, 'firstTitle' => '',
+			'last' => 0, 'lastTitle' => '',
+		);
 
-			$query = 'include=all, sort=' . $this->editedPage->parent->sortfield . ', parent='.$this->editedPage->parent;
-			$next = $this->editedPage->next($query);
-			$prev = $this->editedPage->prev($query);
-			$first = $this->editedPage->parent->children('include=all')->first();
-			$last = $this->editedPage->parent->children('include=all')->last();
+		$editedPage = $this->wire()->pages->get($id);
+		$parent = $editedPage->id ? $editedPage->parent() : null;
 
-			$a = [
-				'next'  	 => $next->id,
-				'nextTitle'  => wire('sanitizer')->unentities($next->title),
-				'prev'		 => $prev->id,
-				'prevTitle'  => wire('sanitizer')->unentities($prev->title),
-				'first' 	 => $first->id,
-				'firstTitle' => wire('sanitizer')->unentities($first->title),
-				'last'  	 => $last->id,
-				'lastTitle'  => wire('sanitizer')->unentities($last->title),
-			];
-			echo json_encode($a);
-            exit;
-        }
+		if($editedPage->id && $editedPage->editable() && $parent && $parent->id) {
+			$sanitizer = $this->wire()->sanitizer;
+			// sortfield() includes a sort set on the parent's template
+			$sortfield = $parent->sortfield();
+			$reverse = strpos($sortfield, '-') === 0 ? ltrim($sortfield, '-') : "-$sortfield";
+			$query = "include=unpublished, sort=$sortfield";
+			$found = array(
+				'next' => $editedPage->next("parent=$parent->id, $query"),
+				'prev' => $editedPage->prev("parent=$parent->id, $query"),
+				'first' => $parent->child($query),
+				'last' => $parent->child("include=unpublished, sort=$reverse"),
+			);
+			foreach($found as $key => $p) {
+				if(!$p->id) continue;
+				$a[$key] = $p->id;
+				$a[$key . 'Title'] = $sanitizer->unentities((string) $p->getUnformatted('title|name'));
+			}
+		}
 
+		header('Content-Type: application/json; charset=utf-8');
+		echo json_encode($a);
+		exit;
 	}
 
+	/**
+	 * Add the module's CSS and JS to the admin
+	 *
+	 */
 	public function addAssets() {
-		$this->config->styles->add($this->config->urls->siteModules .  __CLASS__ . '/' . __CLASS__ . ".css?v=" . time());
-		$this->config->scripts->add($this->config->urls->siteModules .  __CLASS__ . '/' . __CLASS__ . ".js?v=" . time());
+		$config = $this->wire()->config;
+		$url = $config->urls->siteModules . __CLASS__ . '/' . __CLASS__;
+		$info = self::getModuleInfo();
+		$config->styles->add("$url.css?v=$info[version]");
+		$config->scripts->add("$url.js?v=$info[version]");
 	}
 
 
 	/**
 	 * Standard Addition of Prev/Next Links to the WireTabs
 	 * @param  HookEvent $event [The array of tabs for the page]
-	 * @return [array]          [Tabs with the added links]
+	 *
 	 */
 	public function hookAddPrevNext(HookEvent $event) {
 
 		// add styles & init tooltip only if the links are to show
-		$this->config->styles->add($this->config->urls->siteModules .  __CLASS__ . '/' . __CLASS__ . ".css?v=" . time());
-		$this->config->scripts->add($this->config->urls->siteModules .  __CLASS__ . '/' . __CLASS__ . ".js?v=" . time());
+		$this->addAssets();
 
-		$tabs = $event->return;
-		$event->replace = true;
-
+		$sanitizer = $this->wire()->sanitizer;
+		$loading = $sanitizer->entities($this->_('Loading…'));
 		$pnTabs = array();
 
-		$label = $this->_('Next');
-		$id = $this->className() . 'Next';
-		$a = "<a id='_ProcessPageEditNext' class='' target='_top' href='#' title='Loading...' data-action='this'>$label <i class='fa fa-spinner fa-spin'></i></a>"; 
-		$pnTabs[$id] = $a;
+		$label = $sanitizer->entities($this->_('Next'));
+		$pnTabs[$this->className() . 'Next'] = "<a id='_ProcessPageEditNext' target='_top' href='#' title='$loading' data-action='this'>$label <i class='fa fa-spinner fa-spin'></i></a>";
 
-		$label = $this->_('Prev');
-		$id = $this->className() . 'Prev';
-		$class = ' class="space-right"';
-		$a = "<a id='_ProcessPageEditPrev' target='_top' href='#' title='Loading...' data-action='this'{$class}><i class='fa fa-spinner fa-spin'></i> $label</a>";
-		$pnTabs[$id] = $a;
+		$label = $sanitizer->entities($this->_('Prev'));
+		$pnTabs[$this->className() . 'Prev'] = "<a id='_ProcessPageEditPrev' class='space-right' target='_top' href='#' title='$loading' data-action='this'><i class='fa fa-spinner fa-spin'></i> $label</a>";
 
-		if($this->wire('user')->admin_theme == 'AdminThemeUikit') {
+		if($this->adminTheme === 'AdminThemeUikit') {
 			$pnTabs = array_reverse($pnTabs);
 		}
 
-		$tabs = array_merge($tabs,$pnTabs);
-		$event->return = $tabs;
+		$event->return = array_merge((array) $event->return, $pnTabs);
 
 	}
 
 	/**
 	 * Add Prev/Next Links (Pagination) for UiKit & Reno
-	 * Uikit: sets up a 4/4 grid and places the breadcrumbs in the 
+	 * Uikit: sets up a 4/4 grid and places the breadcrumbs in the
 	 * left 3/4 and the pagination links in the right 1/4
 	 * @param  HookEvent $event [UiKit Breadcrumbs]
-	 * @return [string]         [Markup for the breadcrumbs and prev/next pagination]
 	 * Note - the spinners get replaced by arrows
 	 * fa-angle-left
 	 * fa-angle-right
 	 */
 	public function hookAddPrevNextBC(HookEvent $event) {
-		
-		$liClassPrev = 'uk-pagination-previous';
-		$liClassNext = 'uk-pagination-next';
 
-		if($this->wire('user')->admin_theme == 'AdminThemeReno') {
-			$liClassPrev = 'pagination-previous';
-			$liClassNext = 'pagination-next';
-		}	
+		$isReno = $this->adminTheme === 'AdminThemeReno';
+		$liClassPrev = $isReno ? 'pagination-previous' : 'uk-pagination-previous';
+		$liClassNext = $isReno ? 'pagination-next' : 'uk-pagination-next';
 
-		$pnLinks = array();
-		$label 		= $this->_('Prev');
-		$url 		= '#';
-		$title 		= 'Loading...';
-		$a 			= "<li class='$liClassPrev'><a href='$url' title='$title' accesskey='<'><i class='fa fa-spinner fa-spin'></i> <span>$label</span></a></li>";
-		$pnLinks[0] = $a;
+		$sanitizer = $this->wire()->sanitizer;
+		$loading = $sanitizer->entities($this->_('Loading…'));
+		$prev = $sanitizer->entities($this->_('Prev'));
+		$next = $sanitizer->entities($this->_('Next'));
 
-		$label 		= $this->_('Next');
-		$url 		= '#';
-		$title 		= 'Loading...';
-		$a 			= "<li class='$liClassNext'><a href='$url' title='$title' accesskey='>'><span>$label</span> <i class='fa fa-spinner fa-spin'></i></a></li>";
-		$pnLinks[1] = $a;
+		$pnLinks = array(
+			"<li class='$liClassPrev'><a href='#' title='$loading' accesskey='<'><i class='fa fa-spinner fa-spin'></i> <span>$prev</span></a></li>",
+			"<li class='$liClassNext'><a href='#' title='$loading' accesskey='>'><span>$next</span> <i class='fa fa-spinner fa-spin'></i></a></li>",
+		);
 
-		if($this->wire('user')->admin_theme == 'AdminThemeReno') {
-			$links = '<div class="prev-next-links"><ul class="pagination">' . implode($pnLinks) . '</ul></div>'; //
-			$event->return = str_replace('<div id="breadcrumbs">', $links . '<div id="breadcrumbs">',  $event->return);
+		$out = (string) $event->return;
+
+		if($isReno) {
+			$links = '<div class="prev-next-links"><ul class="pagination">' . implode($pnLinks) . '</ul></div>';
+			$event->return = str_replace('<div id="breadcrumbs">', $links . '<div id="breadcrumbs">', $out);
 		} else {
-			$links = '<div class="uk-width-1-4 prev-next-links"><ul class="uk-pagination uk-float-right">' . implode($pnLinks) . '</ul></div>'; //
-			$event->return = '<div class="uk-grid uk-margin-bottom"><div class="uk-width-3-4">' . str_replace('</ul>', '</ul></div>' . $links, $event->return) . '</div>';
+			$links = '<div class="uk-width-1-4 prev-next-links"><ul class="uk-pagination uk-float-right">' . implode($pnLinks) . '</ul></div>';
+			// close the 3/4 column after the breadcrumbs list (its last </ul>)
+			$pos = strrpos($out, '</ul>');
+			if($pos === false) {
+				$out = '<div class="uk-width-3-4">' . $out . '</div>' . $links;
+			} else {
+				$pos += strlen('</ul>');
+				$out = '<div class="uk-width-3-4">' . substr($out, 0, $pos) . '</div>' . $links . substr($out, $pos);
+			}
+			$event->return = '<div class="uk-grid uk-margin-bottom">' . $out . '</div>';
 		}
 
 	}
@@ -232,52 +245,52 @@ class PrevNextTabs extends WireData implements Module, ConfigurableModule {
 	 * Return an InputfieldsWrapper of Inputfields used to configure the class
 	 *
 	 * @param array $data Array of config values indexed by field name
-	 * @return InputfieldsWrapper
+	 * @return InputfieldWrapper
 	 *
 	 */
 	public static function getModuleConfigInputfields(array $data) {
 
-		// not sure if this is needed...
-		// foreach(self::$configDefaults as $key => $value) {
-		// 	if(!isset($data[$key])||$data[$key]=="") $data[$key] = $value;
-		// }
+		$data = array_merge(self::$configDefaults, $data);
+		$modules = wire('modules');
 
 		$wrapper = new InputfieldWrapper();
 
-		$fieldEnabledTemplates = wire('modules')->get('InputfieldAsmSelect');
-		$fieldEnabledTemplates->attr('name+id', 'enabledTemplates');
-		$fieldEnabledTemplates->label = __('Enabled templates', __FILE__);
-		$fieldEnabledTemplates->description = __('"Prev/Next" tabs/links will be shown only for the templates selected.', __FILE__);
-		$fieldEnabledTemplates->attr('title', __('Enable template', __FILE__));
-		$fieldEnabledTemplates->setAsmSelectOption('sortable', false);
+		/** @var InputfieldAsmSelect $f */
+		$f = $modules->get('InputfieldAsmSelect');
+		$f->attr('name+id', 'enabledTemplates');
+		$f->label = __('Enabled templates', __FILE__);
+		$f->description = __('"Prev/Next" tabs/links will be shown only for the templates selected.', __FILE__);
+		$f->attr('title', __('Enable template', __FILE__));
+		$f->setAsmSelectOption('sortable', false);
 
 		// populate with all available templates
 		foreach(wire('templates') as $t) {
 			// filter out system templates
-			if(!($t->flags & Template::flagSystem)) $fieldEnabledTemplates->addOption($t->name);
+			if(!($t->flags & Template::flagSystem)) $f->addOption($t->name);
 		}
-		if(isset($data['enabledTemplates'])) $fieldEnabledTemplates->value = $data['enabledTemplates'];
-
-		$wrapper->add($fieldEnabledTemplates);
+		$f->attr('value', (array) $data['enabledTemplates']);
+		$wrapper->add($f);
 
 		//--- UiKit Placement Preference ---//
-		$f = wire('modules')->get('InputfieldRadios'); 
-		$f->attr('name', __('uikit_location'));
-		$f->label = __('UiKit Placement');
-		if(!isset($data['uikit_location'])) $data['uikit_location'] = 'top';
-		$f->description = __('For users who are on the UiKit admin theme, you can have the pagination links at the top.');
-		$f->addOption('top', __('Top – Right of Breadcrumbs'), ($data['uikit_location'] == 'top') ? array('selected'=>'selected') : null);
-		$f->addOption('tabs',__('In Page Tabs, Right Side (old skool)'), ($data['uikit_location'] == 'tabs') ? array('selected'=>'selected') : null );
+		/** @var InputfieldRadios $f */
+		$f = $modules->get('InputfieldRadios');
+		$f->attr('name', 'uikit_location');
+		$f->label = __('UiKit Placement', __FILE__);
+		$f->description = __('For users who are on the UiKit admin theme, you can have the pagination links at the top.', __FILE__);
+		$f->addOption('top', __('Top – Right of Breadcrumbs', __FILE__));
+		$f->addOption('tabs', __('In Page Tabs, Right Side (old skool)', __FILE__));
+		$f->attr('value', $data['uikit_location']);
 		$wrapper->add($f);
 
 		//--- Reno Placement Preference ---//
-		$f = wire('modules')->get('InputfieldRadios'); 
-		$f->attr('name', __('reno_location'));
-		$f->label = __('Reno Placement'); 
-		$f->description = __('For users who are on the Reno admin theme, you can have the pagination at the top.');
-		if(!isset($data['reno_location'])) $data['reno_location'] = 'top';
-		$f->addOption('top', __('Top – Right of Breadcrumbs'), ($data['reno_location'] == 'top') ? array('selected'=>'selected') : null);
-		$f->addOption('tabs',__('In Page Tabs, Right Side (old skool)'), ($data['reno_location'] == 'tabs') ? array('selected'=>'selected') : null);
+		/** @var InputfieldRadios $f */
+		$f = $modules->get('InputfieldRadios');
+		$f->attr('name', 'reno_location');
+		$f->label = __('Reno Placement', __FILE__);
+		$f->description = __('For users who are on the Reno admin theme, you can have the pagination at the top.', __FILE__);
+		$f->addOption('top', __('Top – Right of Breadcrumbs', __FILE__));
+		$f->addOption('tabs', __('In Page Tabs, Right Side (old skool)', __FILE__));
+		$f->attr('value', $data['reno_location']);
 		$wrapper->add($f);
 
 		return $wrapper;
